@@ -30,6 +30,7 @@ interface AuthContextValue {
   user: UserProfile | null;
   isLoading: boolean;
   login: (email: string, password: string) => Promise<UserProfile>;
+  loginWithGoogle: (callbackURL?: string) => Promise<void>;
   register: (input: RegisterInput) => Promise<UserProfile>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<UserProfile | null>;
@@ -167,6 +168,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [syncTokenAndLoadProfile]
   );
 
+  const loginWithGoogle = useCallback(async (callbackURL = "/dashboard") => {
+    const result = await authClient.signIn.social({
+      provider: "google",
+      callbackURL,
+    });
+    if (result?.error) {
+      throw new Error(result.error.message || "Google sign-in failed");
+    }
+  }, []);
+
   const logout = useCallback(async () => {
     try {
       await authClient.signOut();
@@ -180,7 +191,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, isLoading, login, register, logout, refreshUser }}
+      value={{
+        user,
+        isLoading,
+        login,
+        loginWithGoogle,
+        register,
+        logout,
+        refreshUser,
+      }}
     >
       {children}
     </AuthContext.Provider>

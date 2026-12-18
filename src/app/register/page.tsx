@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Loader2, Upload, UserPlus } from "lucide-react";
 import { SiteShell } from "@/components/site-shell";
 import { Button } from "@/components/ui/button";
+import { GoogleAuthButton } from "@/components/google-auth-button";
 import { useAuth } from "@/context/auth-context";
 import {
   BLOOD_GROUPS,
@@ -332,6 +333,16 @@ export default function RegisterPage() {
               )}
             </Button>
           </form>
+
+          <div className="my-6 flex items-center gap-3">
+            <div className="h-px flex-1 bg-slate-200" />
+            <span className="text-xs font-medium text-slate-500 uppercase">
+              or continue with
+            </span>
+            <div className="h-px flex-1 bg-slate-200" />
+          </div>
+
+          <GoogleAuthButton label="Sign up with Google" />
 
           <p className="mt-6 text-center text-sm text-slate-600">
             Already have an account?{" "}
