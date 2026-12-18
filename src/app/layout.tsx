@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Toaster } from "sonner";
 import { AuthProvider } from "@/context/auth-context";
+import { BloodChatbot } from "@/components/blood-chatbot";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -29,6 +30,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full flex flex-col bg-background text-foreground">
         <AuthProvider>
           {children}
+          <BloodChatbot />
           <Toaster position="top-right" richColors closeButton />
         </AuthProvider>
       </body>
