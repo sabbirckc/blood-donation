@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { loadStripe } from "@stripe/stripe-js";
 import {
-  Elements,
-  PaymentElement,
-  useElements,
-  useStripe,
-} from "@stripe/react-stripe-js";
-import { DollarSign, Heart, Loader2, ShieldCheck, X } from "lucide-react";
+  DollarSign,
+  ExternalLink,
+  Heart,
+  Loader2,
+  ShieldCheck,
+  X,
+} from "lucide-react";
 import { SiteShell } from "@/components/site-shell";
 import { ProtectedRoute } from "@/components/protected-route";
 import { Button } from "@/components/ui/button";
@@ -17,80 +17,7 @@ import { useAuth } from "@/context/auth-context";
 import type { FundingRecord, PaginationMeta } from "@/lib/types";
 import { toast } from "sonner";
 
-const publishableKey = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY || "";
-const stripePromise = publishableKey ? loadStripe(publishableKey) : null;
-
 const PRESET_AMOUNTS = [10, 25, 50, 100];
-
-function StripeCheckoutForm({
-  amount,
-  onSuccess,
-  onCancel,
-}: {
-  amount: number;
-  onSuccess: (transactionId: string) => Promise<void>;
-  onCancel: () => void;
-}) {
-  const stripe = useStripe();
-  const elements = useElements();
-  const [processing, setProcessing] = useState(false);
-
-  const handleConfirm = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!stripe || !elements) return;
-
-    setProcessing(true);
-    try {
-      const result = await stripe.confirmPayment({
-        elements,
-        redirect: "if_required",
-      });
-
-      if (result.error) {
-        toast.error(result.error.message || "Payment could not be completed");
-        return;
-      }
-
-      if (result.paymentIntent?.status === "succeeded") {
-        await onSuccess(result.paymentIntent.id);
-      } else {
-        toast.info("Payment submitted — awaiting confirmation.");
-      }
-    } finally {
-      setProcessing(false);
-    }
-  };
-
-  return (
-    <form onSubmit={handleConfirm} className="space-y-5">
-      <div className="rounded-xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-900">
-        Contributing <span className="font-bold">${amount.toFixed(2)} USD</span>{" "}
-        to CrimsonPulse Blood Drives
-      </div>
-      <PaymentElement />
-      <div className="flex justify-end gap-2.5 pt-2">
-        <Button
-          type="button"
-          variant="outline"
-          onClick={onCancel}
-          disabled={processing}
-        >
-          Back
-        </Button>
-        <Button type="submit" disabled={!stripe || processing}>
-          {processing ? (
-            <>
-              <Loader2 className="size-4 animate-spin" />
-              Processing...
-            </>
-          ) : (
-            `Pay $${amount.toFixed(2)}`
-          )}
-        </Button>
-      </div>
-    </form>
-  );
-}
 
 function FundingContent() {
   const { user } = useAuth();
@@ -103,13 +30,11 @@ function FundingContent() {
     totalPages: 1,
   });
   const [page, setPage] = useState(1);
-  const [reloadKey, setReloadKey] = useState(0);
   const [loading, setLoading] = useState(true);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [amountInput, setAmountInput] = useState("25");
-  const [clientSecret, setClientSecret] = useState("");
-  const [initializingPayment, setInitializingPayment] = useState(false);
+  const [redirecting, setRedirecting] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -127,7 +52,9 @@ function FundingContent() {
       .catch((error: unknown) => {
         if (!active) return;
         toast.error(
-          error instanceof Error ? error.message : "Failed to load funding records"
+          error instanceof Error
+            ? error.message
+            : "Failed to load funding records"
         );
       })
       .finally(() => {
@@ -137,88 +64,45 @@ function FundingContent() {
     return () => {
       active = false;
     };
-  }, [page, reloadKey]);
+  }, [page]);
 
   const parsedAmount = useMemo(() => Number(amountInput) || 0, [amountInput]);
 
-  const handleStartPayment = async (e: FormEvent) => {
+  const handleCheckout = async (e: FormEvent) => {
     e.preventDefault();
     if (!Number.isFinite(parsedAmount) || parsedAmount < 1) {
       toast.error("Please enter an amount of at least $1.");
       return;
     }
-    if (!stripePromise) {
-      toast.error(
-        "Missing NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY in frontend .env."
-      );
-      return;
-    }
 
-    setInitializingPayment(true);
+    setRedirecting(true);
     try {
-      let secret = "";
-      try {
-        const backendIntent = await apiFetch<{ clientSecret: string }>(
-          "/api/funding/create-payment-intent",
-          {
-            method: "POST",
-            body: JSON.stringify({ amount: parsedAmount }),
-          }
+      const res = await fetch("/api/checkout_sessions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          amount: parsedAmount,
+          userId: user?.id || "",
+          donorName: user?.name || "",
+          email: user?.email || "",
+        }),
+      });
+
+      const data = (await res.json()) as { url?: string; error?: string };
+
+      if (!res.ok || !data.url) {
+        throw new Error(
+          data.error || "Could not create Stripe Checkout session"
         );
-        secret = backendIntent.clientSecret;
-      } catch {
-        // Fallback to Next.js Stripe route if STRIPE_SECRET_KEY is configured in frontend .env
-        const localRes = await fetch("/api/stripe/create-payment-intent", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            amount: parsedAmount,
-            donorEmail: user?.email,
-            donorName: user?.name,
-          }),
-        });
-        const localData = (await localRes.json()) as {
-          clientSecret?: string;
-          message?: string;
-        };
-        if (!localRes.ok || !localData.clientSecret) {
-          throw new Error(
-            localData.message || "Could not initialize Stripe payment"
-          );
-        }
-        secret = localData.clientSecret;
       }
 
-      setClientSecret(secret);
+      window.location.assign(data.url);
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : "Failed to initialize payment"
+        error instanceof Error ? error.message : "Failed to start checkout"
       );
-    } finally {
-      setInitializingPayment(false);
+      setRedirecting(false);
     }
-  };
-
-  const handlePaymentSuccess = async (transactionId: string) => {
-    await apiFetch("/api/funding", {
-      method: "POST",
-      body: JSON.stringify({
-        amount: parsedAmount,
-        transactionId,
-        currency: "usd",
-      }),
-    });
-    toast.success("Thank you for supporting CrimsonPulse!");
-    setClientSecret("");
-    setModalOpen(false);
-    setLoading(true);
-    setPage(1);
-    setReloadKey((k) => k + 1);
-  };
-
-  const closeModal = () => {
-    setModalOpen(false);
-    setClientSecret("");
   };
 
   return (
@@ -234,7 +118,10 @@ function FundingContent() {
           <p className="mt-1.5 text-sm text-slate-600">
             Total raised so far:{" "}
             <span className="font-bold text-rose-700">
-              ${totalAmount.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+              $
+              {totalAmount.toLocaleString("en-US", {
+                minimumFractionDigits: 2,
+              })}
             </span>
           </p>
         </div>
@@ -313,14 +200,18 @@ function FundingContent() {
         {pagination.totalPages > 1 && (
           <div className="flex items-center justify-between border-t border-slate-100 px-6 py-4">
             <p className="text-xs text-slate-500">
-              Page {pagination.page} of {pagination.totalPages} ({pagination.total} records)
+              Page {pagination.page} of {pagination.totalPages} (
+              {pagination.total} records)
             </p>
             <div className="flex items-center gap-2">
               <Button
                 variant="outline"
                 size="sm"
                 disabled={page <= 1}
-                onClick={() => setPage((p) => p - 1)}
+                onClick={() => {
+                  setLoading(true);
+                  setPage((p) => p - 1);
+                }}
               >
                 Previous
               </Button>
@@ -328,7 +219,10 @@ function FundingContent() {
                 variant="outline"
                 size="sm"
                 disabled={page >= pagination.totalPages}
-                onClick={() => setPage((p) => p + 1)}
+                onClick={() => {
+                  setLoading(true);
+                  setPage((p) => p + 1);
+                }}
               >
                 Next
               </Button>
@@ -337,7 +231,7 @@ function FundingContent() {
         )}
       </div>
 
-      {/* Give Fund Modal */}
+      {/* Give Fund Modal — Stripe Hosted Checkout */}
       {modalOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
@@ -349,12 +243,13 @@ function FundingContent() {
               <div className="flex items-center gap-2">
                 <ShieldCheck className="size-5 text-rose-700" />
                 <h2 className="text-lg font-bold text-slate-900">
-                  Give Fund via Stripe
+                  Give Fund via Stripe Checkout
                 </h2>
               </div>
               <button
                 type="button"
-                onClick={closeModal}
+                onClick={() => setModalOpen(false)}
+                disabled={redirecting}
                 className="rounded-lg p-1 text-slate-500 hover:bg-slate-100"
                 aria-label="Close funding modal"
               >
@@ -362,88 +257,80 @@ function FundingContent() {
               </button>
             </div>
 
-            <div className="mt-5">
-              {!clientSecret ? (
-                <form onSubmit={handleStartPayment} className="space-y-5">
-                  <div>
-                    <label className="mb-2 block text-sm font-medium text-slate-800">
-                      Choose an Amount (USD)
-                    </label>
-                    <div className="grid grid-cols-4 gap-2">
-                      {PRESET_AMOUNTS.map((amt) => (
-                        <button
-                          key={amt}
-                          type="button"
-                          onClick={() => setAmountInput(String(amt))}
-                          className={`rounded-lg border py-2 text-sm font-semibold transition ${
-                            Number(amountInput) === amt
-                              ? "border-rose-700 bg-rose-50 text-rose-800"
-                              : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-                          }`}
-                        >
-                          ${amt}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="custom-fund-amount"
-                      className="mb-1.5 block text-sm font-medium text-slate-800"
-                    >
-                      Or Enter Custom Amount
-                    </label>
-                    <div className="relative">
-                      <DollarSign className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
-                      <input
-                        id="custom-fund-amount"
-                        type="number"
-                        min={1}
-                        step="1"
-                        required
-                        value={amountInput}
-                        onChange={(e) => setAmountInput(e.target.value)}
-                        className="w-full rounded-lg border border-slate-300 bg-white py-2.5 pl-9 pr-3.5 text-sm text-slate-900 outline-none focus:border-rose-600 focus:ring-2 focus:ring-rose-600/20"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="flex justify-end gap-2.5">
-                    <Button
+            <form onSubmit={handleCheckout} className="mt-5 space-y-5">
+              <div>
+                <label className="mb-2 block text-sm font-medium text-slate-800">
+                  Choose an Amount (USD)
+                </label>
+                <div className="grid grid-cols-4 gap-2">
+                  {PRESET_AMOUNTS.map((amt) => (
+                    <button
+                      key={amt}
                       type="button"
-                      variant="outline"
-                      onClick={closeModal}
+                      onClick={() => setAmountInput(String(amt))}
+                      className={`rounded-lg border py-2 text-sm font-semibold transition ${
+                        Number(amountInput) === amt
+                          ? "border-rose-700 bg-rose-50 text-rose-800"
+                          : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                      }`}
                     >
-                      Cancel
-                    </Button>
-                    <Button type="submit" disabled={initializingPayment}>
-                      {initializingPayment ? (
-                        <>
-                          <Loader2 className="size-4 animate-spin" />
-                          Loading Stripe...
-                        </>
-                      ) : (
-                        "Continue to Payment"
-                      )}
-                    </Button>
-                  </div>
-                </form>
-              ) : (
-                stripePromise && (
-                  <Elements
-                    stripe={stripePromise}
-                    options={{ clientSecret }}
-                  >
-                    <StripeCheckoutForm
-                      amount={parsedAmount}
-                      onSuccess={handlePaymentSuccess}
-                      onCancel={() => setClientSecret("")}
-                    />
-                  </Elements>
-                )
-              )}
-            </div>
+                      ${amt}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="custom-fund-amount"
+                  className="mb-1.5 block text-sm font-medium text-slate-800"
+                >
+                  Or Enter Custom Amount (USD)
+                </label>
+                <div className="relative">
+                  <DollarSign className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+                  <input
+                    id="custom-fund-amount"
+                    type="number"
+                    min={1}
+                    step="1"
+                    required
+                    value={amountInput}
+                    onChange={(e) => setAmountInput(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 bg-white py-2.5 pl-9 pr-3.5 text-sm text-slate-900 outline-none focus:border-rose-600 focus:ring-2 focus:ring-rose-600/20"
+                  />
+                </div>
+              </div>
+
+              <p className="text-xs text-slate-500">
+                You will be redirected to Stripe&apos;s secure hosted checkout
+                page to complete your contribution.
+              </p>
+
+              <div className="flex justify-end gap-2.5">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setModalOpen(false)}
+                  disabled={redirecting}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={redirecting}>
+                  {redirecting ? (
+                    <>
+                      <Loader2 className="size-4 animate-spin" />
+                      Redirecting...
+                    </>
+                  ) : (
+                    <>
+                      Pay ${parsedAmount > 0 ? parsedAmount.toFixed(2) : "0.00"}
+                      <ExternalLink className="size-4" />
+                    </>
+                  )}
+                </Button>
+              </div>
+            </form>
           </div>
         </div>
       )}
