@@ -11,7 +11,6 @@ import {
 import {
   apiFetch,
   clearStoredToken,
-  getStoredToken,
   setStoredToken,
 } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
@@ -42,59 +41,71 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  const exchangeSessionForJwt = useCallback(async () => {
-    const data = await apiFetch<{ token: string; user: UserProfile }>(
-      "/api/jwt/issue",
-      { method: "POST" }
-    );
-    setStoredToken(data.token);
-    setUser(data.user);
-    return data.user;
+  const syncTokenAndLoadProfile = useCallback(async (): Promise<UserProfile | null> => {
+    const sessionRes = await authClient.getSession();
+    if (!sessionRes.data?.user) {
+      clearStoredToken();
+      setUser(null);
+      return null;
+    }
+
+    const tokenRes = await authClient.token();
+    const jwtToken = tokenRes.data?.token;
+    if (jwtToken) {
+      setStoredToken(jwtToken);
+    }
+
+    try {
+      const backendData = await apiFetch<{ user: UserProfile }>("/api/users/me", {
+        cache: "no-store",
+      });
+      setUser(backendData.user);
+      return backendData.user;
+    } catch {
+      // Fallback to BetterAuth session user if Express is temporarily unreachable
+      const su = sessionRes.data.user as {
+        id: string;
+        name: string;
+        email: string;
+        image?: string | null;
+        role?: string;
+        status?: string;
+        bloodGroup?: string;
+        district?: string;
+        upazila?: string;
+      };
+      const fallbackUser: UserProfile = {
+        id: su.id,
+        name: su.name || "",
+        email: su.email || "",
+        avatar: su.image || "",
+        role: (su.role as UserProfile["role"]) || "donor",
+        status: (su.status as UserProfile["status"]) || "active",
+        bloodGroup: su.bloodGroup || "",
+        district: su.district || "",
+        upazila: su.upazila || "",
+      };
+      setUser(fallbackUser);
+      return fallbackUser;
+    }
   }, []);
 
   const refreshUser = useCallback(async () => {
     try {
-      const data = await apiFetch<{ user: UserProfile; token?: string }>(
-        "/api/jwt/me",
-        { cache: "no-store" }
-      );
-      if (data.token) {
-        setStoredToken(data.token);
-      }
-      setUser(data.user);
-      return data.user;
+      return await syncTokenAndLoadProfile();
     } catch {
       clearStoredToken();
       setUser(null);
       return null;
     }
-  }, []);
+  }, [syncTokenAndLoadProfile]);
 
   useEffect(() => {
     let active = true;
 
     async function bootstrapSession() {
       try {
-        const token = getStoredToken();
-        if (token) {
-          const data = await apiFetch<{ user: UserProfile; token?: string }>(
-            "/api/jwt/me",
-            { cache: "no-store" }
-          );
-          if (!active) return;
-          if (data.token) setStoredToken(data.token);
-          setUser(data.user);
-          return;
-        }
-
-        // Fall back to BetterAuth session cookie if no JWT in storage
-        const issued = await apiFetch<{ token: string; user: UserProfile }>(
-          "/api/jwt/issue",
-          { method: "POST" }
-        );
-        if (!active) return;
-        setStoredToken(issued.token);
-        setUser(issued.user);
+        await syncTokenAndLoadProfile();
       } catch {
         if (!active) return;
         clearStoredToken();
@@ -104,12 +115,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     }
 
-    bootstrapSession();
+    void bootstrapSession();
 
     return () => {
       active = false;
     };
-  }, []);
+  }, [syncTokenAndLoadProfile]);
 
   const login = useCallback(
     async (email: string, password: string) => {
@@ -122,14 +133,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         throw new Error(result.error.message || "Invalid email or password");
       }
 
-      return await exchangeSessionForJwt();
+      const profile = await syncTokenAndLoadProfile();
+      if (!profile) {
+        throw new Error("Could not establish authenticated session");
+      }
+      return profile;
     },
-    [exchangeSessionForJwt]
+    [syncTokenAndLoadProfile]
   );
 
   const register = useCallback(
     async (input: RegisterInput) => {
-      const signUpPayload = {
+      const result = await authClient.signUp.email({
         email: input.email.trim(),
         password: input.password,
         name: input.name.trim(),
@@ -137,19 +152,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         bloodGroup: input.bloodGroup,
         district: input.district,
         upazila: input.upazila,
-      };
-
-      const result = await authClient.signUp.email(
-        signUpPayload as Parameters<typeof authClient.signUp.email>[0]
-      );
+      });
 
       if (result.error) {
         throw new Error(result.error.message || "Registration failed");
       }
 
-      return await exchangeSessionForJwt();
+      const profile = await syncTokenAndLoadProfile();
+      if (!profile) {
+        throw new Error("Account created, but session could not be loaded");
+      }
+      return profile;
     },
-    [exchangeSessionForJwt]
+    [syncTokenAndLoadProfile]
   );
 
   const logout = useCallback(async () => {
