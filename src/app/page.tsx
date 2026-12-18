@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { SiteShell } from "@/components/site-shell";
 import { ContactSection } from "@/components/contact-section";
+import { HomePendingRequests } from "@/components/home-pending-requests";
 import { Button } from "@/components/ui/button";
 
 const FEATURED_PILLARS = [
@@ -188,6 +189,9 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+
+      {/* Pending Blood Donation Requests Section */}
+      <HomePendingRequests />
 
       {/* Featured Section */}
       <section className="py-20">
