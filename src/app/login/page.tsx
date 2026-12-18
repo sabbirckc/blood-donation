@@ -10,16 +10,6 @@ import { GoogleAuthButton } from "@/components/google-auth-button";
 import { useAuth } from "@/context/auth-context";
 import { toast } from "sonner";
 
-const DEMO_ACCOUNTS = [
-  { label: "Admin", email: "admin@crimsonpulse.org", password: "Admin@1234" },
-  {
-    label: "Volunteer",
-    email: "volunteer@crimsonpulse.org",
-    password: "Volunteer@1234",
-  },
-  { label: "Donor", email: "donor@crimsonpulse.org", password: "Donor@1234" },
-];
-
 function LoginForm() {
   const { login } = useAuth();
   const router = useRouter();
@@ -110,27 +100,6 @@ function LoginForm() {
                 <Eye className="size-4" />
               )}
             </button>
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3">
-          <p className="mb-2 text-[11px] font-semibold tracking-wider text-slate-500 uppercase">
-            Quick Fill Demo Accounts
-          </p>
-          <div className="grid grid-cols-3 gap-2">
-            {DEMO_ACCOUNTS.map((acc) => (
-              <button
-                key={acc.label}
-                type="button"
-                onClick={() => {
-                  setEmail(acc.email);
-                  setPassword(acc.password);
-                }}
-                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700"
-              >
-                {acc.label}
-              </button>
-            ))}
           </div>
         </div>
 
