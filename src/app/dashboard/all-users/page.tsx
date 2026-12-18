@@ -38,6 +38,30 @@ function AllUsersContent() {
   const [busyId, setBusyId] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!openMenuId) return;
+
+    function handleClickOutside(e: MouseEvent) {
+      const target = e.target as HTMLElement | null;
+      if (!target?.closest("[data-user-action-menu]")) {
+        setOpenMenuId(null);
+      }
+    }
+
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setOpenMenuId(null);
+      }
+    }
+
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [openMenuId]);
+
+  useEffect(() => {
     let active = true;
     const params = new URLSearchParams({
       page: String(page),
@@ -218,7 +242,10 @@ function AllUsersContent() {
                         <UserStatusBadge status={u.status} />
                       </td>
 
-                      <td className="relative px-5 py-4 text-right">
+                      <td
+                        className="relative px-5 py-4 text-right"
+                        data-user-action-menu
+                      >
                         <button
                           type="button"
                           disabled={isBusy}
