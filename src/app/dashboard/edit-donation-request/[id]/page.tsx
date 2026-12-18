@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useEffect, useState, type FormEvent } from "react";
+import { Suspense, use, useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, Loader2, Save } from "lucide-react";
@@ -14,7 +14,7 @@ import { apiFetch } from "@/lib/api";
 import type { DonationRequest } from "@/lib/types";
 import { toast } from "sonner";
 
-export default function EditDonationRequestPage({
+function EditDonationRequestInner({
   params,
 }: {
   params: Promise<{ id: string }>;
@@ -357,5 +357,23 @@ export default function EditDonationRequestPage({
         </div>
       </form>
     </div>
+  );
+}
+
+export default function EditDonationRequestPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-[50vh] items-center justify-center">
+          <Loader2 className="size-8 animate-spin text-rose-700" />
+        </div>
+      }
+    >
+      <EditDonationRequestInner params={params} />
+    </Suspense>
   );
 }

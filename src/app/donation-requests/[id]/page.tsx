@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useEffect, useState, type FormEvent } from "react";
+import { Suspense, use, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -321,17 +321,32 @@ function DonationDetailsContent({ id }: { id: string }) {
   );
 }
 
-export default function DonationRequestDetailsPage({
+function DonationRequestDetailsInner({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
   const { id } = use(params);
+  return <DonationDetailsContent id={id} />;
+}
 
+export default function DonationRequestDetailsPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
   return (
     <SiteShell>
       <ProtectedRoute>
-        <DonationDetailsContent id={id} />
+        <Suspense
+          fallback={
+            <div className="flex min-h-[50vh] items-center justify-center">
+              <Loader2 className="size-8 animate-spin text-rose-700" />
+            </div>
+          }
+        >
+          <DonationRequestDetailsInner params={params} />
+        </Suspense>
       </ProtectedRoute>
     </SiteShell>
   );

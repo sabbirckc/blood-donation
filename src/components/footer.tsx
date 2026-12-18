@@ -164,8 +164,7 @@ export function Footer() {
       <div className="border-t border-slate-800/80">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 px-4 py-5 text-xs text-slate-500 sm:flex-row sm:px-6 lg:px-8">
           <p>
-            &copy; {new Date().getFullYear()} CrimsonPulse Blood Donation
-            Network. Every drop counts.
+            &copy; 2026 CrimsonPulse Blood Donation Network. Every drop counts.
           </p>
           <p>Built with Next.js, Express, MongoDB &amp; BetterAuth.</p>
         </div>

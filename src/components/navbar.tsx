@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -15,7 +15,7 @@ import { BrandLogo } from "@/components/brand-logo";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 
-export function Navbar() {
+function NavbarInner() {
   const { user, isLoading, logout } = useAuth();
   const pathname = usePathname();
   const router = useRouter();
@@ -253,5 +253,17 @@ export function Navbar() {
         </div>
       )}
     </header>
+  );
+}
+
+export function Navbar() {
+  return (
+    <Suspense
+      fallback={
+        <header className="sticky top-0 z-40 h-16 w-full border-b border-slate-200/80 bg-white/95" />
+      }
+    >
+      <NavbarInner />
+    </Suspense>
   );
 }

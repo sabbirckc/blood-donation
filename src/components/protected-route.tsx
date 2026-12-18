@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
+import { Suspense, useEffect, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Loader2, ShieldAlert } from "lucide-react";
 import { useAuth } from "@/context/auth-context";
@@ -13,7 +13,7 @@ interface ProtectedRouteProps {
   allowedRoles?: UserRole[];
 }
 
-export function ProtectedRoute({
+function ProtectedRouteInner({
   children,
   allowedRoles,
 }: ProtectedRouteProps) {
@@ -67,4 +67,19 @@ export function ProtectedRoute({
   }
 
   return <>{children}</>;
+}
+
+export function ProtectedRoute(props: ProtectedRouteProps) {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3 px-4">
+          <Loader2 className="size-8 animate-spin text-rose-700" />
+          <p className="text-sm font-medium text-slate-600">Loading...</p>
+        </div>
+      }
+    >
+      <ProtectedRouteInner {...props} />
+    </Suspense>
+  );
 }
