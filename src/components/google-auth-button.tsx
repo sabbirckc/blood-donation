@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
-import { useAuth } from "@/context/auth-context";
+import { authClient } from "@/lib/auth-client";
 import { toast } from "sonner";
 
 interface GoogleAuthButtonProps {
@@ -14,13 +14,18 @@ export function GoogleAuthButton({
   label = "Continue with Google",
   callbackURL = "/dashboard",
 }: GoogleAuthButtonProps) {
-  const { loginWithGoogle } = useAuth();
   const [loading, setLoading] = useState(false);
 
   const handleClick = async () => {
     setLoading(true);
     try {
-      await loginWithGoogle(callbackURL);
+      const result = await authClient.signIn.social({
+        provider: "google",
+        callbackURL,
+      });
+      if (result?.error) {
+        throw new Error(result.error.message || "Google sign-in failed");
+      }
     } catch (error) {
       toast.error(
         error instanceof Error ? error.message : "Google sign-in failed"
