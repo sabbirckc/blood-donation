@@ -150,14 +150,14 @@ export function BloodChatbot() {
           </div>
 
           {/* Quick prompts */}
-          <div className="flex gap-1.5 overflow-x-auto border-t border-slate-100 bg-white px-3 py-2">
+          <div className="flex flex-wrap gap-1.5 border-t border-slate-100 bg-white px-3 py-2">
             {QUICK_PROMPTS.map((prompt) => (
               <button
                 key={prompt}
                 type="button"
                 onClick={() => void sendQuestion(prompt)}
                 disabled={sending}
-                className="shrink-0 rounded-full border border-rose-200 bg-rose-50/70 px-2.5 py-1 text-[11px] font-medium text-rose-800 transition hover:bg-rose-100"
+                className="rounded-full border border-rose-200 bg-rose-50/70 px-2.5 py-1 text-[11px] font-medium text-rose-800 transition hover:bg-rose-100"
               >
                 {prompt}
               </button>
